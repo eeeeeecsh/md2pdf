@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Markdown → PDF 工具</title>
+<style>
+/* ===================== 基礎版面 ===================== */
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", "Microsoft JhengHei", sans-serif;
+  background: #eef0f3;
+  color: #1a1a1a;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* ------- 工具列 ------- */
+#toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+  padding: 10px 16px;
+  background: #ffffff;
+  border-bottom: 1px solid #d7dbe0;
+  box-shadow: 0 1px 4px rgba(0,0,0,.06);
+  z-index: 10;
+}
+.field { display: flex; flex-direction: column; gap: 3px; }
+.field label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #5a6472;
+  letter-spacing: .3px;
+}
+.field select, .field input[type="number"], .field input[type="text"] {
+  font-size: 13px;
+  padding: 5px 8px;
+  border: 1px solid #c3c9d2;
+  border-radius: 6px;
+  background: #fff;
+  color: #1a1a1a;
+  min-width: 120px;
+}
+.field select { cursor: pointer; }
+.check { flex-direction: row; align-items: center; gap: 6px; }
+.check label { font-size: 13px; color: #1a1a1a; font-weight: 500; cursor: pointer; }
+.check input { width: 16px; height: 16px; cursor: pointer; }
+
+.spacer { flex: 1 1 auto; }
+
+button.action {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 15px;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: filter .15s;
+}
+button.action:hover { filter: brightness(1.08); }
+#exportBtn { background: #2b6cff; color: #fff; }
+.ghost { background: #eef0f3; color: #33404f; border: 1px solid #c3c9d2 !important; }
+
+/* ------- 主要區域：編輯 + 預覽 ------- */
+#main {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+#editorPane {
+  flex: 0 0 42%;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid #d7dbe0;
+  background: #fbfcfd;
+}
+#editorPane .pane-title {
+  font-size: 11px; font-weight: 600; color: #7a8494;
+  padding: 6px 14px; border-bottom: 1px solid #e6e9ee; letter-spacing: .5px;
+}
+#editor {
+  flex: 1 1 auto;
+  width: 100%;
+  border: 0;
+  resize: none;
+  padding: 16px 18px;
+  font-family: "Cascadia Code", Consolas, "Courier New", monospace;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #1a1a1a;
+  background: transparent;
+  outline: none;
+  tab-size: 2;
+}
+#previewPane {
+  flex: 1 1 auto;
+  overflow: auto;
+  background: var(--bg, #dfe3e8);   /* 桌面底色跟紙張同色，預覽為一致的單張畫布 */
+  padding: 24px;
+  display: flex;
+  justify-content: center;
+}
+
+/* “紙張”容器：螢幕上模擬頁面 */
+#paper {
+  background: var(--bg, #fff);
+  color: var(--fg, #1a1a1a);
+  width: 210mm;
+  min-height: 297mm;
+  padding: 20mm 18mm;
+  box-shadow: 0 4px 24px rgba(0,0,0,.18);
+  border-radius: 2px;
+}
+
+/* 讓螢幕與列印都忠實呈現主題背景色（避免列印時背景變白、逐頁不一致） */
+html, body, #paper, #paper * {
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+}
+
+/* ===================== Markdown 內容樣式 ===================== */
+#content {
+  font-size: var(--fs, 15px);
+  line-height: var(--lh, 1.75);
+  font-family: var(--bodyFont);
+  word-wrap: break-word;
+}
+#content h1, #content h2, #content h3,
+#content h4, #content h5, #content h6 {
+  font-family: var(--bodyFont);
+  color: var(--heading, #111);
+  line-height: 1.3;
+  margin: 1.4em 0 .6em;
+  font-weight: 700;
+}
+#content h1 { font-size: 1.9em; border-bottom: 2px solid var(--border,#e3e6ea); padding-bottom: .3em; }
+#content h2 { font-size: 1.5em; border-bottom: 1px solid var(--border,#e3e6ea); padding-bottom: .25em; }
+#content h3 { font-size: 1.25em; }
+#content h4 { font-size: 1.08em; }
+#content h5 { font-size: 1em; color: var(--muted,#555); }
+#content h6 { font-size: .92em; color: var(--muted,#777); }
+#content p { margin: .75em 0; }
+#content a { color: var(--link, #2b6cff); text-decoration: none; }
+#content a:hover { text-decoration: underline; }
+#content strong { font-weight: 700; }
+#content em { font-style: italic; }
+#content del { opacity: .7; }
+#content ul, #content ol { margin: .6em 0; padding-left: 1.7em; }
+#content li { margin: .25em 0; }
+#content li > ul, #content li > ol { margin: .2em 0; }
+#content blockquote {
+  margin: .9em 0;
+  padding: .3em 1em;
+  color: var(--quoteFg, #59636e);
+  border-left: 4px solid var(--quoteBorder, #d0d7de);
+  background: var(--quoteBg, transparent);
+}
+#content blockquote p { margin: .35em 0; }
+#content hr {
+  border: 0;
+  border-top: 2px solid var(--border, #e3e6ea);
+  margin: 1.6em 0;
+}
+#content code {
+  font-family: var(--monoFont);
+  font-size: .88em;
+  background: var(--codeBg, #f2f4f7);
+  color: var(--codeFg, #c7254e);
+  padding: .15em .4em;
+  border-radius: 4px;
+}
+#content pre {
+  font-family: var(--monoFont);
+  background: var(--preBg, #1e2430);
+  color: var(--preFg, #e6edf3);
+  padding: 14px 16px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.55;
+  margin: 1em 0;
+}
+#content pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  font-size: .86em;
+}
+#content img { max-width: 100%; height: auto; border-radius: 4px; }
+#content table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1em 0;
+  font-size: .95em;
+}
+#content th, #content td {
+  border: 1px solid var(--border, #d7dce2);
+  padding: 7px 12px;
+  text-align: left;
+}
+#content th { background: var(--thBg, #f2f4f7); font-weight: 700; }
+#content tr:nth-child(even) td { background: var(--stripe, rgba(0,0,0,.02)); }
+#content .task-list-item { list-style: none; margin-left: -1.4em; }
+#content .task-list-item input { margin-right: .5em; }
+#content .math svg { max-width: 100%; }
+#content .math[data-display="1"] { display: block; text-align: center; margin: 1em 0; overflow-x: auto; }
+
+/* ---- 語法highlight token 顏色 ---- */
+#content pre .cm { color: var(--hl-cm); font-style: italic; }
+#content pre .st { color: var(--hl-st); }
+#content pre .kw, #content pre .pt { color: var(--hl-kw); }
+#content pre .nu { color: var(--hl-nu); }
+#content pre .fn { color: var(--hl-fn); }
+#content pre .li { color: var(--hl-li); }
+#content pre .ky { color: var(--hl-ky); }
+
+/* ===================== 列印（輸出 PDF） ===================== */
+@media print {
+  html, body { height: auto; overflow: visible; background: var(--bg, #fff); }
+  #toolbar, #editorPane { display: none !important; }
+  #main { display: block; }
+  #previewPane {
+    display: block; overflow: visible; padding: 0; background: var(--bg, #fff);
+  }
+  #paper {
+    width: auto; min-height: 0;
+    box-shadow: none; border-radius: 0; margin: 0;
+    padding: var(--printPad, 16mm);   /* 滿版模式：內距在此，背景色才會鋪到紙張邊緣 */
+  }
+  #content h1, #content h2, #content h3, #content h4 { break-after: avoid; }
+  #content pre, #content blockquote, #content table, #content img { break-inside: avoid; }
+  #content p, #content li { orphans: 2; widows: 2; }
+}
+@page {
+  size: var(--pageSize, A4);
+  margin: var(--pageMargin, 0);
+  @top-left     { content: var(--hdrL, ""); font-size: var(--hfSize, 0); color: #8a8a8a; }
+  @top-right    { content: var(--hdrR, ""); font-size: var(--hfSize, 0); color: #8a8a8a; }
+  @bottom-center{ content: var(--pnText, ""); font-size: var(--pnSize, 0); color: #8a8a8a; }
+}
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+  <div class="field">
+    <label>中文字體</label>
+    <select id="cnFont">
+      <option value='"Microsoft JhengHei","PingFang TC","PingFang SC","Noto Sans CJK TC","Microsoft YaHei",sans-serif'>黑體（正黑／蘋方）</option>
+      <option value='"Songti TC","Noto Serif CJK TC","STSong","SimSun",serif'>宋體</option>
+      <option value='"DFKai-SB","KaiTi","STKaiti","BiauKai",serif'>楷體</option>
+      <option value='"Yuanti TC","YouYuan","Yuanti SC",sans-serif'>圓體</option>
+    </select>
+  </div>
+  <div class="field">
+    <label>英文字體</label>
+    <select id="enFont">
+      <option value='system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial'>無襯線 Sans</option>
+      <option value='Georgia,"Times New Roman",Times,"Cambria",serif'>襯線 Serif</option>
+      <option value='"Helvetica Neue",Helvetica,Arial'>Helvetica / Arial</option>
+      <option value='"Garamond","EB Garamond","Palatino Linotype",serif'>Garamond</option>
+    </select>
+  </div>
+  <div class="field">
+    <label>等寬字體（程式碼）</label>
+    <select id="monoFont">
+      <option value='"Cascadia Code","Cascadia Mono",Consolas,monospace'>Cascadia / Consolas</option>
+      <option value='"JetBrains Mono","Fira Code",monospace'>JetBrains / Fira</option>
+      <option value='"SF Mono",Menlo,Monaco,monospace'>SF Mono / Menlo</option>
+      <option value='"Courier New",Courier,monospace'>Courier New</option>
+    </select>
+  </div>
+  <div class="field">
+    <label>顏色主題</label>
+    <select id="theme">
+      <option value="github">GitHub 亮色</option>
+      <option value="paper">紙張米色</option>
+      <option value="solarized">Solarized Light</option>
+      <option value="eye">護眼綠</option>
+      <option value="dark">GitHub 暗色</option>
+      <option value="nord">Nord 暗色</option>
+    </select>
+  </div>
+  <div class="field">
+    <label>字級</label>
+    <select id="fontSize">
+      <option value="13px">小 13</option>
+      <option value="15px" selected>中 15</option>
+      <option value="17px">大 17</option>
+      <option value="19px">特大 19</option>
+    </select>
+  </div>
+  <div class="field">
+    <label>紙張</label>
+    <select id="pageSize">
+      <option value="A4">A4</option>
+      <option value="Letter">Letter</option>
+      <option value="A5">A5</option>
+      <option value="A3">A3</option>
+    </select>
+  </div>
+  <div class="field check">
+    <input type="checkbox" id="softBreak">
+    <label for="softBreak">軟換行<br><span style="font-size:10px;color:#8892a0;font-weight:400">單行換行＝換行</span></label>
+  </div>
+  <div class="field check">
+    <input type="checkbox" id="hfEnable">
+    <label for="hfEnable">頁首/頁尾<br><span style="font-size:10px;color:#8892a0;font-weight:400">頁碼＋日期(頁緣留白)</span></label>
+  </div>
+  <div class="field">
+    <label>頁首文字</label>
+    <input type="text" id="hfTitle" placeholder="（可留空）" style="min-width:140px">
+  </div>
+
+  <div class="spacer"></div>
+
+  <button class="action ghost" id="loadBtn">開啟 .md</button>
+  <input type="file" id="fileInput" accept=".md,.markdown,.txt" style="display:none">
+  <button class="action ghost" id="imgBtn">插入圖片</button>
+  <input type="file" id="imgInput" accept="image/*" style="display:none">
+  <button class="action ghost" id="sampleBtn">載入範例</button>
+  <button class="action" id="exportBtn" title="透過瀏覽器列印對話框另存為 PDF。中文用系統字、檔案小，暗色需勾『背景圖形』">列印另存 PDF</button>
+  <button class="action" id="exportBtn2" title="直接下載 PDF 檔。滿版＋頁碼＋無白邊，首次需連網下載字型" style="background:#16a34a;color:#fff">下載 PDF ↓</button>
+</div>
+
+<div id="main">
+  <div id="editorPane">
+    <div class="pane-title">MARKDOWN 原始碼（可貼上／拖曳圖片）</div>
+    <textarea id="editor" spellcheck="false" placeholder="在此貼上或輸入 Markdown…"></textarea>
+  </div>
+  <div id="previewPane">
+    <div id="paper">
+      <div id="content"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* =======================================================================
+   1. 語法highlight（自製、離線）
+   ======================================================================= */
+function esc(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function tok(cls, s) { return `<span class="${cls}">${esc(s)}</span>`; }
+
+const CONF = {
+  js:   { line:["//"], block:true,
+          kw:"const let var function return if else for while do switch case break continue new class extends super this import export from default async await yield try catch finally throw typeof instanceof in of void delete static get set as",
+          lit:"true false null undefined NaN Infinity" },
+  py:   { line:["#"], block:false,
+          kw:"def return if elif else for while break continue class import from as with try except finally raise lambda yield global nonlocal pass and or not in is del assert async await",
+          lit:"True False None self" },
+  sh:   { line:["#"], block:false,
+          kw:"if then else elif fi for while until do done case esac in function echo return export local read source alias set unset",
+          lit:"true false" },
+  sql:  { line:["--"], block:true,
+          kw:"select from where insert into update delete create table drop alter add join left right inner outer full on group by order having limit offset as and or not null values set distinct union all index primary key foreign references default",
+          lit:"true false null" },
+  css:  { line:[], block:true, css:true,
+          kw:"important inherit initial unset auto none",
+          lit:"" },
+  json: { line:[], block:false, json:true, kw:"", lit:"true false null" },
+  c:    { line:["//"], block:true,
+          kw:"int long short float double char void bool signed unsigned if else for while do return class struct union enum public private protected static const new delete this namespace using template typename virtual override final func fn let mut match impl pub use trait type interface switch case break continue default package import var val fun when object override open sealed String var",
+          lit:"true false null nullptr nil None NULL" }
+};
+const ALIAS = {
+  javascript:"js", js:"js", jsx:"js", ts:"js", typescript:"js", tsx:"js", node:"js",
+  python:"py", py:"py",
+  bash:"sh", sh:"sh", shell:"sh", zsh:"sh", console:"sh",
+  sql:"sql",
+  css:"css", scss:"css", less:"css",
+  json:"json",
+  html:"xml", xml:"xml", svg:"xml", vue:"xml", markup:"xml", htm:"xml",
+  c:"c", cpp:"c", "c++":"c", java:"c", csharp:"c", cs:"c", go:"c", golang:"c",
+  rust:"c", rs:"c", php:"c", swift:"c", kotlin:"c", kt:"c", scala:"c"
+};
+
+function highlight(code, lang) {
+  const key = ALIAS[(lang || "").toLowerCase()] || null;
+  if (key === "xml") return highlightXml(code);
+  const cfg = key ? CONF[key] : null;
+  if (!cfg) return esc(code);   // 未知語言：純文字
+
+  const kw = new Set(cfg.kw.split(/\s+/).filter(Boolean));
+  const lit = new Set(cfg.lit.split(/\s+/).filter(Boolean));
+  const idRe = cfg.css ? /^[@A-Za-z_-][\w-]*/ : /^[A-Za-z_$][\w$]*/;
+  let out = "", i = 0; const n = code.length;
+
+  while (i < n) {
+    const rest = code.slice(i);
+    let m;
+
+    if (cfg.block && (m = /^\/\*[\s\S]*?(?:\*\/|$)/.exec(rest))) { out += tok("cm", m[0]); i += m[0].length; continue; }
+    let lc = null;
+    for (const p of cfg.line) { if (rest.startsWith(p)) { lc = p; break; } }
+    if (lc) { let e = rest.indexOf("\n"); const seg = e < 0 ? rest : rest.slice(0, e); out += tok("cm", seg); i += seg.length; continue; }
+
+    if (m = /^`(?:\\.|[^`\\])*`?/.exec(rest)) { out += tok("st", m[0]); i += m[0].length; continue; }
+    if (m = /^"(?:\\.|[^"\\\n])*"?/.exec(rest)) {
+      const after = code.slice(i + m[0].length);
+      out += (cfg.json && /^\s*:/.test(after)) ? tok("ky", m[0]) : tok("st", m[0]);
+      i += m[0].length; continue;
+    }
+    if (m = /^'(?:\\.|[^'\\\n])*'?/.exec(rest)) { out += tok("st", m[0]); i += m[0].length; continue; }
+
+    if (m = /^#[0-9a-fA-F]{3,8}\b/.exec(rest)) { out += tok("nu", m[0]); i += m[0].length; continue; }
+    if (m = /^(?:0[xX][0-9a-fA-F]+|\d+\.?\d*(?:[eE][+-]?\d+)?)[a-zA-Z%]*/.exec(rest)) { out += tok("nu", m[0]); i += m[0].length; continue; }
+
+    if (m = idRe.exec(rest)) {
+      const w = m[0], rem = code.slice(i + w.length);
+      let cls = "";
+      if (cfg.css && w[0] === "@") cls = "kw";
+      else if (kw.has(w)) cls = "kw";
+      else if (lit.has(w)) cls = "li";
+      else if (/^\s*\(/.test(rem)) cls = "fn";
+      else if (cfg.css && /^\s*:/.test(rem)) cls = "ky";
+      out += cls ? tok(cls, w) : esc(w);
+      i += w.length; continue;
+    }
+    out += esc(code[i]); i++;
+  }
+  return out;
+}
+
+function highlightXml(code) {
+  let out = "", i = 0; const n = code.length;
+  while (i < n) {
+    const rest = code.slice(i); let m;
+    if (m = /^<!--[\s\S]*?(?:-->|$)/.exec(rest)) { out += tok("cm", m[0]); i += m[0].length; continue; }
+    if (m = /^<\/?[A-Za-z][\w:.-]*/.exec(rest)) {
+      out += `<span class="pt">${esc(m[0])}</span>`; i += m[0].length;
+      while (i < n && code[i] !== ">") {
+        const r2 = code.slice(i); let a;
+        if (a = /^\s+/.exec(r2)) { out += esc(a[0]); i += a[0].length; continue; }
+        if (a = /^[A-Za-z_:][\w:.-]*/.exec(r2)) { out += tok("ky", a[0]); i += a[0].length; continue; }
+        if (a = /^"[^"]*"?|^'[^']*'?/.exec(r2)) { out += tok("st", a[0]); i += a[0].length; continue; }
+        out += esc(code[i]); i++;
+      }
+      if (i < n) { out += `<span class="pt">&gt;</span>`; i++; }
+      continue;
+    }
+    out += esc(code[i]); i++;
+  }
+  return out;
+}
+
+/* =======================================================================
+   2. Markdown 解析器（自製、離線）
+   ======================================================================= */
+function parseInline(text) {
+  const codes = [];
+  text = text.replace(/`([^`]+?)`/g, (_, c) => { codes.push(c); return "@@C" + (codes.length - 1) + "@@"; });
+
+  // 保護 LaTeX 數學式，避免其中的 _ ^ * \ 被當成 Markdown 標記
+  const maths = [];
+  const stash = (tex, d) => { maths.push({ tex: tex, display: d }); return "@@M" + (maths.length - 1) + "@@"; };
+  text = text.replace(/\\\$/g, "@@DLR@@");                        // 轉義的 \$ 當作純錢號
+  text = text.replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => stash(m, 1));
+  text = text.replace(/\\\[([\s\S]+?)\\\]/g, (_, m) => stash(m, 1));
+  text = text.replace(/\\\(([\s\S]+?)\\\)/g, (_, m) => stash(m, 0));
+  text = text.replace(/\$(?!\s)([^$\n]+?)(?<!\s)\$/g, (_, m) => stash(m, 0));
+
+  text = esc(text);
+
+  text = text.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g,
+    (_, alt, url, title) => `<img src="${url}" alt="${alt}"${title ? ` title="${title}"` : ""}>`);
+  text = text.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g,
+    (_, t, url, title) => `<a href="${url}"${title ? ` title="${title}"` : ""}>${t}</a>`);
+  text = text.replace(/&lt;(https?:\/\/[^\s&]+)&gt;/g, '<a href="$1">$1</a>');
+
+  text = text.replace(/\*\*\*([^*]+?)\*\*\*/g, "<strong><em>$1</em></strong>");
+  text = text.replace(/\*\*([^*]+?)\*\*/g, "<strong>$1</strong>");
+  text = text.replace(/(^|[^\w*])\*([^*\s][^*]*?)\*(?![\w*])/g, "$1<em>$2</em>");
+  text = text.replace(/__([^_]+?)__/g, "<strong>$1</strong>");
+  text = text.replace(/(^|[^\w_])_([^_\s][^_]*?)_(?![\w_])/g, "$1<em>$2</em>");
+  text = text.replace(/~~([^~]+?)~~/g, "<del>$1</del>");
+
+  text = text.replace(/@@M(\d+)@@/g, (_, i) => {
+    const m = maths[+i];
+    return `<span class="math" data-tex="${encodeURIComponent(m.tex)}" data-display="${m.display}"></span>`;
+  });
+  text = text.replace(/@@DLR@@/g, "$");
+  text = text.replace(/@@C(\d+)@@/g, (_, i) => `<code>${esc(codes[+i])}</code>`);
+  return text;
+}
+
+function parseMarkdown(src, softBreak) {
+  src = src.replace(/\r\n?/g, "\n");
+  const lines = src.split("\n");
+  let html = ""; let i = 0;
+  const isBlank = (l) => /^\s*$/.test(l);
+
+  while (i < lines.length) {
+    let line = lines[i];
+    if (isBlank(line)) { i++; continue; }
+
+    const fence = line.match(/^\s*(```|~~~)(.*)$/);
+    if (fence) {
+      const marker = fence[1];
+      const lang = (fence[2] || "").trim().split(/\s+/)[0];
+      const buf = [];
+      i++;
+      while (i < lines.length && !lines[i].trim().startsWith(marker)) { buf.push(lines[i]); i++; }
+      i++;
+      html += `<pre><code class="lang-${esc(lang || "text")}">${highlight(buf.join("\n"), lang)}</code></pre>\n`;
+      continue;
+    }
+
+    const h = line.match(/^(#{1,6})\s+(.*)$/);
+    if (h) { html += `<h${h[1].length}>${parseInline(h[2].trim())}</h${h[1].length}>\n`; i++; continue; }
+
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { html += "<hr>\n"; i++; continue; }
+
+    if (line.includes("|") && i + 1 < lines.length &&
+        /^\s*\|?[\s:|-]+\|?\s*$/.test(lines[i + 1]) && lines[i + 1].includes("-")) {
+      const splitRow = (r) => r.replace(/^\s*\|/, "").replace(/\|\s*$/, "").split("|").map(c => c.trim());
+      const headers = splitRow(line);
+      const aligns = splitRow(lines[i + 1]).map(c => {
+        const l = c.startsWith(":"), r = c.endsWith(":");
+        return l && r ? "center" : r ? "right" : l ? "left" : "";
+      });
+      i += 2;
+      const rows = [];
+      while (i < lines.length && lines[i].includes("|") && !isBlank(lines[i])) { rows.push(splitRow(lines[i])); i++; }
+      let t = "<table>\n<thead><tr>";
+      headers.forEach((hd, idx) => { t += `<th${aligns[idx] ? ` style="text-align:${aligns[idx]}"` : ""}>${parseInline(hd)}</th>`; });
+      t += "</tr></thead>\n<tbody>\n";
+      rows.forEach(r => {
+        t += "<tr>";
+        headers.forEach((_, idx) => { t += `<td${aligns[idx] ? ` style="text-align:${aligns[idx]}"` : ""}>${parseInline(r[idx] || "")}</td>`; });
+        t += "</tr>\n";
+      });
+      t += "</tbody></table>\n";
+      html += t; continue;
+    }
+
+    if (/^\s*>/.test(line)) {
+      const buf = [];
+      while (i < lines.length && /^\s*>/.test(lines[i])) { buf.push(lines[i].replace(/^\s*>\s?/, "")); i++; }
+      html += `<blockquote>\n${parseMarkdown(buf.join("\n"), softBreak)}</blockquote>\n`;
+      continue;
+    }
+
+    if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
+      const block = [];
+      while (i < lines.length && (/^\s*([-*+]|\d+[.)])\s+/.test(lines[i]) ||
+             (/^\s+/.test(lines[i]) && !isBlank(lines[i])))) { block.push(lines[i]); i++; }
+      html += parseList(block, softBreak); continue;
+    }
+
+    const buf = [];
+    while (i < lines.length && !isBlank(lines[i]) &&
+           !/^(#{1,6}\s|```|~~~|\s*>|\s*([-*_])(\s*\2){2,}\s*$)/.test(lines[i]) &&
+           !/^\s*([-*+]|\d+[.)])\s+/.test(lines[i])) { buf.push(lines[i]); i++; }
+    html += "<p>" + joinParagraph(buf, softBreak) + "</p>\n";
+  }
+  return html;
+}
+
+function joinParagraph(buf, softBreak) {
+  return buf.map((l, idx) => {
+    let t = l.replace(/\s+$/, "");
+    const hardBreak = /  $/.test(l) || /\\$/.test(l);
+    t = parseInline(t.replace(/\\$/, ""));
+    if (idx === buf.length - 1) return t;
+    if (hardBreak || softBreak) return t + "<br>\n";
+    return t + "\n";
+  }).join("");
+}
+
+function parseList(block, softBreak) {
+  const indentOf = (l) => (l.match(/^\s*/)[0].length);
+  const isBlankLine = (l) => /^\s*$/.test(l);
+  const baseIndent = indentOf(block[0]);
+  const ordered = /^\s*\d+[.)]\s+/.test(block[0]);
+  let html = ordered ? "<ol>\n" : "<ul>\n";
+  let i = 0;
+
+  while (i < block.length) {
+    const m = block[i].match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
+    if (!m) { i++; continue; }
+    let itemContent = m[3];
+
+    let taskHtml = "";
+    const task = itemContent.match(/^\[([ xX])\]\s+(.*)$/);
+    if (task) { taskHtml = `<input type="checkbox" disabled${task[1].toLowerCase() === "x" ? " checked" : ""}> `; itemContent = task[2]; }
+
+    const children = [];
+    i++;
+    while (i < block.length && (indentOf(block[i]) > baseIndent || isBlankLine(block[i]))) { children.push(block[i]); i++; }
+
+    let inner = parseInline(itemContent);
+    if (children.length) {
+      const dedented = children.map(c => c.slice(Math.min(baseIndent + 2, indentOf(c) || baseIndent + 2)));
+      if (children.some(c => /^\s*([-*+]|\d+[.)])\s+/.test(c))) {
+        inner += "\n" + parseList(dedented.filter(c => !isBlankLine(c)), softBreak);
+      } else {
+        const extra = dedented.filter(c => !isBlankLine(c)).join("\n");
+        if (extra.trim()) inner += "<br>\n" + parseInline(extra);
+      }
+    }
+    html += `<li${taskHtml ? ' class="task-list-item"' : ""}>${taskHtml}${inner}</li>\n`;
+  }
+  html += ordered ? "</ol>\n" : "</ul>\n";
+  return html;
+}
+
+/* =======================================================================
+   3. 主題與 token 配色
+   ======================================================================= */
+const THEMES = {
+  github:   { dark:false,
+    "--bg":"#ffffff","--fg":"#1f2328","--heading":"#1f2328","--muted":"#656d76","--link":"#0969da","--border":"#d0d7de","--codeBg":"#eff1f3","--codeFg":"#cf222e","--preBg":"#f6f8fa","--preFg":"#1f2328","--quoteFg":"#59636e","--quoteBorder":"#d0d7de","--quoteBg":"transparent","--thBg":"#f6f8fa","--stripe":"rgba(0,0,0,.025)" },
+  paper:    { dark:false,
+    "--bg":"#fbf6ec","--fg":"#3b352b","--heading":"#2c271e","--muted":"#8a7f6d","--link":"#9a5b2c","--border":"#e2d7c3","--codeBg":"#efe6d5","--codeFg":"#a64b2a","--preBg":"#f2ead9","--preFg":"#3b352b","--quoteFg":"#6b6152","--quoteBorder":"#cbb894","--quoteBg":"#f4ecdb","--thBg":"#f0e7d5","--stripe":"rgba(120,90,40,.05)" },
+  solarized:{ dark:false,
+    "--bg":"#fdf6e3","--fg":"#586e75","--heading":"#073642","--muted":"#93a1a1","--link":"#268bd2","--border":"#e5ddc5","--codeBg":"#eee8d5","--codeFg":"#cb4b16","--preBg":"#eee8d5","--preFg":"#586e75","--quoteFg":"#657b83","--quoteBorder":"#93a1a1","--quoteBg":"#f5efdc","--thBg":"#eee8d5","--stripe":"rgba(0,43,54,.04)" },
+  eye:      { dark:false,
+    "--bg":"#c7e5cc","--fg":"#22331f","--heading":"#12280f","--muted":"#4c6146","--link":"#1f6d4a","--border":"#a4cbaa","--codeBg":"#b6dcbc","--codeFg":"#7a3b1d","--preBg":"#bfe0c4","--preFg":"#22331f","--quoteFg":"#3c5238","--quoteBorder":"#83b389","--quoteBg":"#bfe0c4","--thBg":"#b6dcbc","--stripe":"rgba(20,60,20,.05)" },
+  dark:     { dark:true,
+    "--bg":"#0d1117","--fg":"#e6edf3","--heading":"#f0f6fc","--muted":"#9198a1","--link":"#4493f8","--border":"#30363d","--codeBg":"#262c36","--codeFg":"#ff7b72","--preBg":"#161b22","--preFg":"#e6edf3","--quoteFg":"#9198a1","--quoteBorder":"#3d444d","--quoteBg":"transparent","--thBg":"#161b22","--stripe":"rgba(255,255,255,.03)" },
+  nord:     { dark:true,
+    "--bg":"#2e3440","--fg":"#e5e9f0","--heading":"#eceff4","--muted":"#a0aabb","--link":"#88c0d0","--border":"#434c5e","--codeBg":"#3b4252","--codeFg":"#ebcb8b","--preBg":"#3b4252","--preFg":"#e5e9f0","--quoteFg":"#d8dee9","--quoteBorder":"#5e81ac","--quoteBg":"#353c4a","--thBg":"#3b4252","--stripe":"rgba(255,255,255,.03)" }
+};
+const HL_LIGHT = { cm:"#6a737d", st:"#0a5d2a", kw:"#d73a49", nu:"#005cc5", fn:"#6f42c1", li:"#005cc5", ky:"#22863a" };
+const HL_DARK  = { cm:"#8b949e", st:"#a5d6ff", kw:"#ff7b72", nu:"#79c0ff", fn:"#d2a8ff", li:"#79c0ff", ky:"#7ee787" };
+
+/* =======================================================================
+   4. UI 綁定與渲染
+   ======================================================================= */
+const $ = (id) => document.getElementById(id);
+const editor = $("editor"), content = $("content"), root = document.documentElement;
+
+function cssStr(s) { return '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"'; }
+
+function applyStyle() {
+  const cn = $("cnFont").value, en = $("enFont").value, mono = $("monoFont").value;
+  const emoji = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji"';
+  root.style.setProperty("--bodyFont", `${en},${cn},${emoji}`);
+  root.style.setProperty("--monoFont", `${mono},${emoji}`);
+  root.style.setProperty("--fs", $("fontSize").value);
+
+  const theme = THEMES[$("theme").value];
+  for (const k in theme) if (k.startsWith("--")) root.style.setProperty(k, theme[k]);
+  const pal = theme.dark ? HL_DARK : HL_LIGHT;
+  for (const k in pal) root.style.setProperty("--hl-" + k, pal[k]);
+
+  root.style.setProperty("--pageSize", $("pageSize").value);
+
+  // 頁首 / 頁尾 / 頁碼
+  if ($("hfEnable").checked) {
+    // 頁碼與日期需放在頁緣 → 使用 @page 邊距（此模式頁緣會留白）
+    root.style.setProperty("--hfSize", "9pt");
+    root.style.setProperty("--pnSize", "9pt");
+    root.style.setProperty("--hdrL", cssStr($("hfTitle").value || ""));
+    root.style.setProperty("--hdrR", cssStr(new Date().toLocaleDateString("zh-TW")));
+    root.style.setProperty("--pnText", '"第 " counter(page) " 頁，共 " counter(pages) " 頁"');
+    root.style.setProperty("--pageMargin", "18mm");
+    root.style.setProperty("--printPad", "0");
+  } else {
+    // 滿版模式：@page 邊距為 0，內距改由紙張本身負擔 → 背景色鋪滿到邊緣，無白邊
+    root.style.setProperty("--hfSize", "0");
+    root.style.setProperty("--pnSize", "0");
+    root.style.setProperty("--hdrL", '""');
+    root.style.setProperty("--hdrR", '""');
+    root.style.setProperty("--pnText", '""');
+    root.style.setProperty("--pageMargin", "0");
+    root.style.setProperty("--printPad", "16mm");
+  }
+}
+
+function render() { content.innerHTML = parseMarkdown(editor.value, $("softBreak").checked); renderMath(); }
+function update() { applyStyle(); render(); }
+
+/* ---- LaTeX 數學式：用 MathJax 轉 SVG（涵蓋預覽、列印、下載三種輸出） ---- */
+let mathjaxLoading = false;
+function loadMathJax() {
+  if (mathjaxLoading) return;
+  mathjaxLoading = true;
+  window.MathJax = { tex: { inlineMath: [] }, svg: { fontCache: "none" }, startup: { typeset: false } };
+  loadScript("https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js")
+    .then(() => { const wait = () => (window.MathJax && MathJax.tex2svg) ? renderMath() : setTimeout(wait, 60); wait(); })
+    .catch(() => { mathjaxLoading = false; });   // 離線時略過，預覽仍顯示原始 TeX
+}
+function renderMath() {
+  const els = content.querySelectorAll('span.math:not([data-done])');
+  if (!els.length) return;
+  if (!(window.MathJax && MathJax.tex2svg)) { loadMathJax(); return; }
+  if (!document.getElementById("MJX-SVG-styles")) {   // 注入 MathJax 樣式表（行內/展示排版所需）
+    const ss = MathJax.svgStylesheet(); ss.id = "MJX-SVG-styles"; document.head.appendChild(ss);
+  }
+  els.forEach(el => {
+    const tex = decodeURIComponent(el.getAttribute("data-tex") || "");
+    const display = el.getAttribute("data-display") === "1";
+    try {
+      el.textContent = ""; el.appendChild(MathJax.tex2svg(tex, { display }));   // 保留整個 mjx-container
+    } catch (err) { el.textContent = tex; el.style.color = "#c00"; }
+    el.setAttribute("data-done", "1");
+  });
+}
+function ensureMath() {   // 下載前確保數學式已轉成 SVG（若含數學式）
+  return new Promise(resolve => {
+    const pending = () => content.querySelector('span.math:not([data-done])');
+    if (!pending()) return resolve();
+    loadMathJax();
+    let tries = 0;
+    const iv = setInterval(() => {
+      renderMath();
+      if (!pending() || ++tries > 120) { clearInterval(iv); resolve(); }
+    }, 60);
+  });
+}
+
+["cnFont","enFont","monoFont","theme","fontSize","pageSize","softBreak","hfEnable"]
+  .forEach(id => $(id).addEventListener("change", update));
+$("hfTitle").addEventListener("input", applyStyle);
+editor.addEventListener("input", render);
+
+/* 開啟 .md 檔 */
+$("loadBtn").addEventListener("click", () => $("fileInput").click());
+$("fileInput").addEventListener("change", (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => { editor.value = r.result; render(); };
+  r.readAsText(f, "UTF-8");
+  e.target.value = "";
+});
+
+/* 圖片：內嵌為 base64（按鈕 / 貼上 / 拖曳） */
+function insertAtCursor(t) {
+  const s = editor.selectionStart, e = editor.selectionEnd;
+  editor.value = editor.value.slice(0, s) + t + editor.value.slice(e);
+  editor.selectionStart = editor.selectionEnd = s + t.length;
+  editor.focus(); render();
+}
+function embedImage(file) {
+  const r = new FileReader();
+  r.onload = () => insertAtCursor(`\n![${file.name.replace(/[[\]]/g, "")}](${r.result})\n`);
+  r.readAsDataURL(file);
+}
+$("imgBtn").addEventListener("click", () => $("imgInput").click());
+$("imgInput").addEventListener("change", (e) => { if (e.target.files[0]) embedImage(e.target.files[0]); e.target.value = ""; });
+editor.addEventListener("paste", (e) => {
+  const items = e.clipboardData && e.clipboardData.items; if (!items) return;
+  for (const it of items) if (it.type.indexOf("image") === 0) { const f = it.getAsFile(); if (f) { e.preventDefault(); embedImage(f); } }
+});
+editor.addEventListener("dragover", (e) => e.preventDefault());
+editor.addEventListener("drop", (e) => {
+  const files = e.dataTransfer.files; if (!files || !files.length) return;
+  let hit = false;
+  for (const f of files) if (f.type.indexOf("image") === 0) { hit = true; embedImage(f); }
+  if (hit) e.preventDefault();
+});
+
+/* 列印 PDF：叫出瀏覽器列印（於對話框選「另存為 PDF」） */
+$("exportBtn").addEventListener("click", () => window.print());
+
+/* =======================================================================
+   5. 可選取 PDF：用 pdfmake 直接產生（滿版＋頁碼＋文字可選取）
+      把已渲染好的 #content DOM 轉成 pdfmake 文件定義。
+   ======================================================================= */
+const CDN_PDFMAKE = "https://cdn.jsdelivr.net/npm/pdfmake@0.2.10/build/pdfmake.min.js";
+// 中文字型（若此路徑失效，改成任一可公開存取的 .ttf/.otf 網址即可）
+const FONT_REG  = "https://cdn.jsdelivr.net/gh/googlefonts/noto-cjk@main/Sans/SubsetOTF/TC/NotoSansTC-Regular.otf";
+const FONT_BOLD = "https://cdn.jsdelivr.net/gh/googlefonts/noto-cjk@main/Sans/SubsetOTF/TC/NotoSansTC-Bold.otf";
+// 等寬字型（程式碼用）；純拉丁、小巧
+const FONT_MONO = "https://cdn.jsdelivr.net/gh/JetBrains/JetBrainsMono@master/fonts/ttf/JetBrainsMono-Regular.ttf";
+let fontReady = false;
+const CJK_RE = /[⺀-鿿　-〿＀-￯豈-﫿]/;
+
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    const s = document.createElement("script");
+    s.src = src; s.onload = res; s.onerror = () => rej(new Error("無法載入程式庫：" + src));
+    document.head.appendChild(s);
+  });
+}
+async function fetchB64(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("字型下載失敗 (" + r.status + ")：" + url);
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  let bin = ""; const CH = 0x8000;
+  for (let i = 0; i < bytes.length; i += CH) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  return btoa(bin);
+}
+async function ensurePdfmake(progress) {
+  if (!window.pdfMake) { progress && progress("載入程式庫…"); await loadScript(CDN_PDFMAKE); }
+  if (!fontReady) {
+    progress && progress("下載字型…");
+    const [reg, bold, mono] = await Promise.all([fetchB64(FONT_REG), fetchB64(FONT_BOLD), fetchB64(FONT_MONO)]);
+    pdfMake.vfs = pdfMake.vfs || {};
+    pdfMake.vfs["cjk-r.otf"] = reg; pdfMake.vfs["cjk-b.otf"] = bold; pdfMake.vfs["mono.ttf"] = mono;
+    pdfMake.fonts = {
+      CJK:  { normal: "cjk-r.otf", bold: "cjk-b.otf", italics: "cjk-r.otf", bolditalics: "cjk-b.otf" },
+      Mono: { normal: "mono.ttf", bold: "mono.ttf", italics: "mono.ttf", bolditalics: "mono.ttf" }
+    };
+    fontReady = true;
+  }
+}
+
+/* ---- DOM → pdfmake ---- */
+function rgbToHex(s) {
+  const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(s || "");
+  if (!m) return null;
+  return "#" + [1, 2, 3].map(i => (+m[i]).toString(16).padStart(2, "0")).join("");
+}
+function mathSvgNode(mathEl, display) {
+  const svg = mathEl.querySelector("svg");
+  if (!svg) { const tex = decodeURIComponent(mathEl.getAttribute("data-tex") || ""); return { text: tex, italics: true }; }
+  const rect = svg.getBoundingClientRect();
+  const color = rgbToHex(getComputedStyle(svg).color) || "#000";
+  const str = new XMLSerializer().serializeToString(svg).replace(/currentColor/g, color);
+  return { svg: str, width: Math.min(rect.width * 0.75, 500), alignment: display ? "center" : "left", margin: [0, display ? 8 : 2, 0, display ? 8 : 2] };
+}
+/* 下載 PDF 用字型無彩色 emoji → 把常見 emoji 換成字型內的符號，其餘星盤區 emoji 移除以免變缺字方塊 */
+const EMOJI_MAP = {
+  "✅":"✓","✔️":"✓","✔":"✓","☑️":"☑",
+  "❌":"✗","✖️":"✗","✖":"✗","❎":"✗","🚫":"✗",
+  "⚠️":"▲","⚠":"▲",
+  "⭐":"★","🌟":"★","✨":"★","🔆":"★","💫":"★",
+  "🔴":"●","🟢":"●","🔵":"●","🟡":"●","🟠":"●","🟣":"●","⚫":"●","🟤":"●","🔘":"●","🟩":"■","🟦":"■","🟥":"■",
+  "⚪":"○",
+  "➡️":"→","⬅️":"←","⬆️":"↑","⬇️":"↓","▶️":"▶","◀️":"◀","👉":"→","👈":"←","👆":"↑","👇":"↓",
+  "➕":"＋","➖":"－","✳️":"＊","❇️":"＊","✴️":"＊",
+  "❗":"！","❕":"！","‼️":"！！","❓":"？","❔":"？",
+  "💡":"◆","📌":"◆","📍":"◆","🔖":"◆","📎":"◆","🔑":"◆",
+  "🚀":"▲","🔥":"★","👍":"✓","👎":"✗","🎯":"◎","🏆":"★","💯":"★","📝":"✎","🔧":"✎","🛠️":"✎","🐛":"✗",
+  "❤️":"♥","❤":"♥","♥️":"♥","💙":"♥","💚":"♥","💛":"♥","💜":"♥","🖤":"♥","🤍":"♡",
+  "🎉":"★","🎊":"★","👀":"◎","📖":"▤","📄":"▤","📁":"▤","💰":"◆","⏰":"◷","🕐":"◷"
+};
+function deEmoji(t) {
+  if (!t) return t;
+  for (const k in EMOJI_MAP) if (t.indexOf(k) >= 0) t = t.split(k).join(EMOJI_MAP[k]);
+  t = t.replace(/[︀-️‍]/g, "");                                 // 變異選擇子 / ZWJ
+  t = t.replace(/[\u{1F000}-\u{1FAFF}\u{1F300}-\u{1F5FF}\u{1F900}-\u{1FAFF}\u{1F3FB}-\u{1F3FF}]/gu, ""); // 其餘 emoji
+  return t;
+}
+function mkRun(text, ctx) {
+  text = deEmoji(text);
+  if (ctx.mono) text = text.replace(/\t/g, "    ");   // Tab → 空白，避免縮排消失
+  const run = Object.assign({ text: text }, ctx);
+  if (run.mono) { run.font = CJK_RE.test(text) ? "CJK" : "Mono"; delete run.mono; }
+  return run;
+}
+function nodeRuns(node, ctx) {
+  if (node.nodeType === 3) return node.data ? [mkRun(node.data, ctx)] : [];
+  if (node.nodeType !== 1) return [];
+  const tag = node.tagName;
+  if (tag === "BR") return [mkRun("\n", ctx)];
+  if (tag === "IMG") return [];
+  if ((tag || "").toLowerCase() === "svg") return [];
+  if (node.classList && node.classList.contains("math")) {   // 非段落情境（標題/清單/表格）退回顯示原始 TeX
+    const tex = decodeURIComponent(node.getAttribute("data-tex") || "");
+    return tex ? [Object.assign({ text: tex, italics: true }, ctx)] : [];
+  }
+  const c = Object.assign({}, ctx);
+  const cs = getComputedStyle(node);
+  if (tag === "STRONG" || tag === "B") c.bold = true;
+  if (tag === "EM" || tag === "I") c.italics = true;
+  if (tag === "DEL") c.decoration = "lineThrough";
+  if (tag === "CODE") c.mono = true;
+  if (tag === "A") c.link = node.getAttribute("href");
+  const col = rgbToHex(cs.color); if (col) c.color = col;
+  let runs = [];
+  node.childNodes.forEach(ch => { runs = runs.concat(nodeRuns(ch, c)); });
+  return runs;
+}
+function childRuns(el, ctx) {
+  let r = [];
+  el.childNodes.forEach(ch => { r = r.concat(nodeRuns(ch, ctx)); });
+  return r;
+}
+function listToPdf(el) {
+  const ordered = el.tagName === "OL";
+  const items = [...el.children].filter(li => li.tagName === "LI").map(li => {
+    let runs = [], nested = null;
+    li.childNodes.forEach(ch => {
+      if (ch.nodeType === 1 && (ch.tagName === "UL" || ch.tagName === "OL")) nested = listToPdf(ch);
+      else if (ch.nodeType === 1 && ch.tagName === "INPUT") runs.push({ text: ch.checked ? "▣ " : "□ " });
+      else runs = runs.concat(nodeRuns(ch, {}));
+    });
+    return nested ? { stack: [{ text: runs }, nested] } : { text: runs };
+  });
+  const node = ordered ? { ol: items } : { ul: items };
+  node.margin = [0, 2, 0, 8];
+  return node;
+}
+function blockToPdf(el, T) {
+  const tag = el.tagName;
+  if (/^H[1-6]$/.test(tag)) {
+    const lvl = +tag[1]; const sizes = { 1: 21, 2: 17, 3: 15, 4: 13, 5: 12, 6: 11 };
+    return [{ text: childRuns(el, { bold: true }), bold: true, fontSize: sizes[lvl],
+              color: rgbToHex(getComputedStyle(el).color), margin: [0, lvl <= 2 ? 14 : 9, 0, 5] }];
+  }
+  if (tag === "P") {
+    const out = []; let runs = [];
+    const flush = () => { if (runs.length) { out.push({ text: runs, margin: [0, 0, 0, 7], lineHeight: 1.4 }); runs = []; } };
+    el.childNodes.forEach(ch => {
+      if (ch.nodeType === 1 && ch.tagName === "IMG") { flush(); out.push({ image: ch.getAttribute("src"), fit: [500, 650], margin: [0, 4, 0, 9] }); }
+      else if (ch.nodeType === 1 && ch.classList && ch.classList.contains("math")) { flush(); out.push(mathSvgNode(ch, ch.getAttribute("data-display") === "1")); }
+      else runs = runs.concat(nodeRuns(ch, {}));
+    });
+    flush(); return out;
+  }
+  if (tag === "UL" || tag === "OL") return [listToPdf(el)];
+  if (tag === "HR") return [{ canvas: [{ type: "line", x1: 0, y1: 4, x2: 500, y2: 4, lineWidth: 1, lineColor: T["--border"] }], margin: [0, 6, 0, 12] }];
+  if (tag === "BLOCKQUOTE") {
+    let inner = [];
+    [...el.children].forEach(ch => { inner = inner.concat(blockToPdf(ch, T)); });
+    if (!inner.length) inner = [{ text: childRuns(el, {}) }];
+    const qbg = T["--quoteBg"];
+    return [{
+      table: { widths: ["*"], body: [[{ stack: inner, color: T["--quoteFg"] }]] },
+      layout: { hLineWidth: () => 0, vLineWidth: i => i === 0 ? 3 : 0, vLineColor: () => T["--quoteBorder"],
+                fillColor: () => (qbg && qbg !== "transparent" && qbg[0] === "#") ? qbg : null,
+                paddingLeft: () => 10, paddingRight: () => 8, paddingTop: () => 6, paddingBottom: () => 6 },
+      margin: [0, 4, 0, 9]
+    }];
+  }
+  if (tag === "PRE") {
+    const code = el.querySelector("code") || el;
+    const runs = childRuns(code, { color: T["--preFg"], mono: true });
+    return [{
+      table: { widths: ["*"], body: [[{ text: runs, fontSize: 9.5, lineHeight: 1.35, color: T["--preFg"], preserveLeadingSpaces: true }]] },
+      layout: { hLineWidth: () => 0, vLineWidth: () => 0, fillColor: () => T["--preBg"],
+                paddingLeft: () => 10, paddingRight: () => 10, paddingTop: () => 8, paddingBottom: () => 8 },
+      margin: [0, 4, 0, 9]
+    }];
+  }
+  if (tag === "TABLE") {
+    const rows = [...el.querySelectorAll("tr")];
+    const body = rows.map(tr => [...tr.children].map(cell => ({
+      text: childRuns(cell, {}), bold: cell.tagName === "TH", fontSize: 9.5,
+      fillColor: cell.tagName === "TH" ? T["--thBg"] : null,
+      alignment: cell.style.textAlign || "left"
+    })));
+    const cols = body[0] ? body[0].length : 1;
+    return [{
+      table: { headerRows: 1, widths: Array(cols).fill("*"), body },
+      layout: { hLineWidth: () => 0.5, vLineWidth: () => 0.5, hLineColor: () => T["--border"], vLineColor: () => T["--border"] },
+      margin: [0, 4, 0, 9]
+    }];
+  }
+  return [{ text: childRuns(el, {}), margin: [0, 0, 0, 6] }];
+}
+function buildDoc() {
+  const T = THEMES[$("theme").value];
+  let body = [];
+  [...content.children].forEach(el => { body = body.concat(blockToPdf(el, T)); });
+  const title = $("hfTitle").value || "";
+  const doc = {
+    pageSize: $("pageSize").value.toUpperCase(),
+    pageMargins: [50, title ? 58 : 46, 50, 52],
+    defaultStyle: { font: "CJK", fontSize: 11, color: T["--fg"], lineHeight: 1.4 },
+    background: (page, ps) => ({ canvas: [{ type: "rect", x: 0, y: 0, w: ps.width, h: ps.height, color: T["--bg"] }] }),
+    footer: (cur, tot) => ({ text: "第 " + cur + " 頁，共 " + tot + " 頁", alignment: "center", fontSize: 9, color: T["--muted"], margin: [0, 6, 0, 0] }),
+    content: body
+  };
+  if (title) doc.header = () => ({ text: title, alignment: "left", fontSize: 9, color: T["--muted"], margin: [50, 22, 50, 0] });
+  return doc;
+}
+$("exportBtn2").addEventListener("click", async () => {
+  const btn = $("exportBtn2"); const orig = btn.textContent;
+  btn.disabled = true;
+  try {
+    await ensurePdfmake(msg => { btn.textContent = msg; });
+    btn.textContent = "渲染數學式…"; await ensureMath();
+    btn.textContent = "產生 PDF…";
+    pdfMake.createPdf(buildDoc()).download("markdown.pdf");
+  } catch (e) {
+    alert("產生可選取 PDF 失敗：\n" + e.message +
+      "\n\n多半是字型 CDN 無法連線。你可改按「列印 PDF」，或把程式碼中的 FONT_REG／FONT_BOLD 換成可用的字型網址。");
+  } finally {
+    btn.disabled = false; btn.textContent = orig;
+  }
+});
+
+/* 範例內容 */
+const SAMPLE = `# Markdown → PDF 轉換工具
+
+這是一份**範例文件**，用來展示排版效果。你可以直接編輯左側內容，右側會*即時*更新。
+
+## 一、文字樣式
+
+支援 **粗體**、*斜體*、***粗斜體***、~~刪除線~~ 與行內程式碼 \`const x = 42\`。
+中英文混排：The quick brown fox 跳過了那隻懶惰的狗。
+
+> 這是一段引言（blockquote）。
+> 適合用來標註重點或引用他人的話。
+
+## 二、清單
+
+- 中文字體、英文字體、等寬字體皆可分別選擇
+- 內建多種顏色主題（含暗色，且會忠實輸出到 PDF）
+- 可切換「軟換行」模式
+  - 開啟後，單一換行也會斷行
+  - 關閉則遵循標準 Markdown（需行尾兩空格）
+
+1. 貼上或開啟 .md
+2. 調整字體與主題
+3. 按「輸出 PDF」
+
+## 三、任務清單
+
+- [x] 支援表格
+- [x] 程式碼語法highlight
+- [x] 圖片內嵌（可貼上或拖曳）
+- [ ] 你的下一個想法
+
+## 四、程式碼（多語言highlight）
+
+\`\`\`javascript
+function greet(name) {
+  // 樣板字串
+  const msg = \`你好，\${name}！\`;
+  return msg.length > 0 ? msg : null;
+}
+console.log(greet("世界"));
+\`\`\`
+
+\`\`\`python
+def fib(n):
+    a, b = 0, 1
+    for _ in range(n):   # 迴圈
+        a, b = b, a + b
+    return a
+\`\`\`
+
+## 五、數學式（LaTeX）
+
+行內公式：質能等價 $E = mc^2$，畢氏定理 $a^2 + b^2 = c^2$。
+
+獨立展示：
+
+$$\\int_{-\\infty}^{\\infty} e^{-x^2}\\,dx = \\sqrt{\\pi}$$
+
+$$\\frac{\\partial u}{\\partial t} = \\alpha \\nabla^2 u$$
+
+## 六、表格
+
+| 功能       | 說明                 | 狀態 |
+|:-----------|:---------------------|:----:|
+| 字體選擇   | 中／英／等寬         |  ✅  |
+| 主題       | 亮色、暗色、護眼等   |  ✅  |
+| 頁首頁尾   | 含頁碼與日期         |  ✅  |
+
+---
+
+兩種輸出方式：
+
+- **列印另存 PDF**：叫出瀏覽器列印，目的地選「另存為 PDF」。中文用系統字、檔案最小。暗色主題請開啟 **背景圖形 / Background graphics** 底色才會印出。
+- **下載 PDF**（綠色鈕）：一鍵直接下載，**滿版底色＋頁碼＋文字可選取，且無白邊**；程式碼為等寬字體。首次使用會連網下載字型（約數 MB，之後由瀏覽器快取）。
+`;
+
+$("sampleBtn").addEventListener("click", () => { editor.value = SAMPLE; render(); });
+
+editor.value = SAMPLE;
+update();
+</script>
+</body>
+</html>
