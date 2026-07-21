@@ -24,8 +24,10 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 12px 16px;
-  padding: 10px 16px;
+  gap: 10px 12px;
+  padding: 10px 14px;
+  max-height: 34vh;      /* 視窗很窄時工具列自己捲，不會把編輯區擠掉 */
+  overflow-y: auto;
   background: #ffffff;
   border-bottom: 1px solid #d7dbe0;
   box-shadow: 0 1px 4px rgba(0,0,0,.06);
@@ -45,12 +47,30 @@ body {
   border-radius: 6px;
   background: #fff;
   color: #1a1a1a;
-  min-width: 120px;
+  min-width: 0;
 }
 .field select { cursor: pointer; }
+/* 固定寬度：選項名稱較長（字型全名＋檔案大小）也不會把工具列撐到第三行，
+   下拉打開時仍會依內容顯示完整名稱 */
+#cnFont, #enFont, #monoFont { width: 168px; }
+#theme { width: 116px; }
+#fontSize, #pageSize { width: 96px; }
+#hfTitle { width: 116px; }
 .check { flex-direction: row; align-items: center; gap: 6px; }
 .check label { font-size: 13px; color: #1a1a1a; font-weight: 500; cursor: pointer; }
 .check input { width: 16px; height: 16px; cursor: pointer; }
+.check .hint { font-size: 10px; color: #8892a0; font-weight: 400; }
+/* 螢幕較窄時先收掉次要說明文字，讓每列變矮、也少佔一點寬 */
+@media (max-width: 1280px) {
+  .check .hint, .check br { display: none; }
+}
+@media (max-width: 1100px) {
+  #toolbar { gap: 8px 10px; }
+  #cnFont, #enFont, #monoFont { width: 138px; }
+  #theme { width: 108px; }
+  #fontSize, #pageSize { width: 88px; }
+  button.action { padding: 8px 11px; }
+}
 
 .spacer { flex: 1 1 auto; }
 
@@ -230,7 +250,7 @@ html, body, #paper, #paper * {
   #paper {
     width: auto; min-height: 0;
     box-shadow: none; border-radius: 0; margin: 0;
-    padding: var(--printPad, 16mm);   /* 滿版模式：內距在此，背景色才會鋪到紙張邊緣 */
+    padding: var(--printPad, 0);      /* 頁邊距由 @page 控制；底色由 html 背景鋪滿整張紙 */
   }
   #content h1, #content h2, #content h3, #content h4 { break-after: avoid; }
   #content pre, #content blockquote, #content table, #content img { break-inside: avoid; }
@@ -238,7 +258,7 @@ html, body, #paper, #paper * {
 }
 @page {
   size: var(--pageSize, A4);
-  margin: var(--pageMargin, 0);
+  margin: var(--pageMargin, 18mm);
   @top-left     { content: var(--hdrL, ""); font-size: var(--hfSize, 0); color: #8a8a8a; }
   @top-right    { content: var(--hdrR, ""); font-size: var(--hfSize, 0); color: #8a8a8a; }
   @bottom-center{ content: var(--pnText, ""); font-size: var(--pnSize, 0); color: #8a8a8a; }
@@ -250,30 +270,15 @@ html, body, #paper, #paper * {
 <div id="toolbar">
   <div class="field">
     <label>中文字體</label>
-    <select id="cnFont">
-      <option value='"Microsoft JhengHei","PingFang TC","PingFang SC","Noto Sans CJK TC","Microsoft YaHei",sans-serif'>黑體（正黑／蘋方）</option>
-      <option value='"Songti TC","Noto Serif CJK TC","STSong","SimSun",serif'>宋體</option>
-      <option value='"DFKai-SB","KaiTi","STKaiti","BiauKai",serif'>楷體</option>
-      <option value='"Yuanti TC","YouYuan","Yuanti SC",sans-serif'>圓體</option>
-    </select>
+    <select id="cnFont"><!-- 選項由 FONTS 表產生 --></select>
   </div>
   <div class="field">
     <label>英文字體</label>
-    <select id="enFont">
-      <option value='system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial'>無襯線 Sans</option>
-      <option value='Georgia,"Times New Roman",Times,"Cambria",serif'>襯線 Serif</option>
-      <option value='"Helvetica Neue",Helvetica,Arial'>Helvetica / Arial</option>
-      <option value='"Garamond","EB Garamond","Palatino Linotype",serif'>Garamond</option>
-    </select>
+    <select id="enFont"><!-- 選項由 FONTS 表產生 --></select>
   </div>
   <div class="field">
     <label>等寬字體（程式碼）</label>
-    <select id="monoFont">
-      <option value='"Cascadia Code","Cascadia Mono",Consolas,monospace'>Cascadia / Consolas</option>
-      <option value='"JetBrains Mono","Fira Code",monospace'>JetBrains / Fira</option>
-      <option value='"SF Mono",Menlo,Monaco,monospace'>SF Mono / Menlo</option>
-      <option value='"Courier New",Courier,monospace'>Courier New</option>
-    </select>
+    <select id="monoFont"><!-- 選項由 FONTS 表產生 --></select>
   </div>
   <div class="field">
     <label>顏色主題</label>
@@ -305,12 +310,16 @@ html, body, #paper, #paper * {
     </select>
   </div>
   <div class="field check">
+    <input type="checkbox" id="webFont">
+    <label for="webFont">中文網頁字型<br><span class="hint">預覽＝下載 PDF</span></label>
+  </div>
+  <div class="field check">
     <input type="checkbox" id="softBreak">
-    <label for="softBreak">軟換行<br><span style="font-size:10px;color:#8892a0;font-weight:400">單行換行＝換行</span></label>
+    <label for="softBreak">軟換行<br><span class="hint">單行換行＝換行</span></label>
   </div>
   <div class="field check">
     <input type="checkbox" id="hfEnable">
-    <label for="hfEnable">頁首/頁尾<br><span style="font-size:10px;color:#8892a0;font-weight:400">頁碼＋日期(頁緣留白)</span></label>
+    <label for="hfEnable">頁首/頁尾<br><span class="hint">頁碼＋日期</span></label>
   </div>
   <div class="field">
     <label>頁首文字</label>
@@ -633,6 +642,99 @@ const HL_LIGHT = { cm:"#6a737d", st:"#0a5d2a", kw:"#d73a49", nu:"#005cc5", fn:"#
 const HL_DARK  = { cm:"#8b949e", st:"#a5d6ff", kw:"#ff7b72", nu:"#79c0ff", fn:"#d2a8ff", li:"#79c0ff", ky:"#7ee787" };
 
 /* =======================================================================
+   3.5 字型總表：預覽／列印／下載 PDF 三種輸出共用同一份清單
+       - local ：CSS 先用的本機字型（有裝就零下載）
+       - web   ：可公開存取的 .ttf/.otf；同時給 CSS @font-face 與 pdfmake 使用
+                 （pdfmake 只吃 ttf/otf，不能用 woff2，所以一律挑靜態字重檔）
+       - mb    ：概略檔案大小，顯示在選單上讓使用者有心理準備
+   ======================================================================= */
+const GF     = "https://cdn.jsdelivr.net/gh/google/fonts@main";
+const NOTO   = "https://cdn.jsdelivr.net/gh/googlefonts/noto-cjk@main";
+const LXGW   = "https://cdn.jsdelivr.net/npm/@expo-google-fonts/lxgw-wenkai-tc@0.4.2";
+const HUNINN = "https://cdn.jsdelivr.net/gh/justfont/open-huninn-font@master/font";
+const JBM    = "https://cdn.jsdelivr.net/gh/JetBrains/JetBrainsMono@master/fonts/ttf";
+const IANSUI = "https://cdn.jsdelivr.net/gh/ButTaiwan/iansui@v1.020/fonts/ttf";
+const FIRA   = "https://cdn.jsdelivr.net/npm/firacode@6.2.0/distr/ttf";
+
+const FONTS = {
+  cn: [
+    { id:"notosans", name:"黑體（思源黑體）", mb:11, gen:"sans-serif",
+      local:'"Microsoft JhengHei","PingFang TC","Noto Sans TC","Noto Sans CJK TC","Microsoft YaHei"',
+      web:{ normal:NOTO+"/Sans/SubsetOTF/TC/NotoSansTC-Regular.otf",
+            bold:  NOTO+"/Sans/SubsetOTF/TC/NotoSansTC-Bold.otf" } },
+    { id:"notoserif", name:"宋體（思源宋體）", mb:16, gen:"serif",
+      local:'"Noto Serif TC","Songti TC","Noto Serif CJK TC","STSong","SimSun"',
+      web:{ normal:NOTO+"/Serif/SubsetOTF/TC/NotoSerifTC-Regular.otf",
+            bold:  NOTO+"/Serif/SubsetOTF/TC/NotoSerifTC-Bold.otf" } },
+    { id:"lxgw", name:"楷體（霞鶩文楷）", mb:13, gen:"serif",
+      local:'"LXGW WenKai TC","DFKai-SB","KaiTi","STKaiti","BiauKai"',
+      web:{ normal:LXGW+"/400Regular/LXGWWenKaiTC_400Regular.ttf" } },   // 楷體不另外載粗體（省 13 MB）
+    { id:"iansui", name:"楷體（芫荽）", mb:9, gen:"serif",
+      local:'Iansui,"DFKai-SB","KaiTi","BiauKai"',
+      web:{ normal:IANSUI+"/Iansui-Regular.ttf" } },                      // 單一字重（源自全字庫正楷體）
+    { id:"huninn", name:"圓體（粉圓）", mb:5, gen:"sans-serif",
+      local:'"jf-openhuninn-2.1","Yuanti TC","YouYuan","Yuanti SC"',
+      web:{ normal:HUNINN+"/jf-openhuninn-2.1.ttf" } }
+  ],
+  en: [
+    { id:"auto", name:"跟隨中文字體", local:'system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial', web:null },
+    { id:"lato", name:"Lato（無襯線）", local:'Lato,"Segoe UI",Helvetica,Arial',
+      web:{ normal:GF+"/ofl/lato/Lato-Regular.ttf", bold:GF+"/ofl/lato/Lato-Bold.ttf",
+            italics:GF+"/ofl/lato/Lato-Italic.ttf", bolditalics:GF+"/ofl/lato/Lato-BoldItalic.ttf" } },
+    { id:"ptserif", name:"PT Serif（襯線）", local:'"PT Serif",Georgia,"Times New Roman"',
+      web:{ normal:GF+"/ofl/ptserif/PT_Serif-Web-Regular.ttf", bold:GF+"/ofl/ptserif/PT_Serif-Web-Bold.ttf",
+            italics:GF+"/ofl/ptserif/PT_Serif-Web-Italic.ttf", bolditalics:GF+"/ofl/ptserif/PT_Serif-Web-BoldItalic.ttf" } },
+    { id:"crimson", name:"Crimson Text（古典）", local:'"Crimson Text",Garamond,"Palatino Linotype"',
+      web:{ normal:GF+"/ofl/crimsontext/CrimsonText-Regular.ttf", bold:GF+"/ofl/crimsontext/CrimsonText-Bold.ttf",
+            italics:GF+"/ofl/crimsontext/CrimsonText-Italic.ttf", bolditalics:GF+"/ofl/crimsontext/CrimsonText-BoldItalic.ttf" } },
+    { id:"plexserif", name:"IBM Plex Serif", local:'"IBM Plex Serif",Georgia',
+      web:{ normal:GF+"/ofl/ibmplexserif/IBMPlexSerif-Regular.ttf", bold:GF+"/ofl/ibmplexserif/IBMPlexSerif-Bold.ttf",
+            italics:GF+"/ofl/ibmplexserif/IBMPlexSerif-Italic.ttf", bolditalics:GF+"/ofl/ibmplexserif/IBMPlexSerif-BoldItalic.ttf" } }
+  ],
+  mono: [
+    { id:"jetbrains", name:"JetBrains Mono", local:'"JetBrains Mono","Cascadia Code",Consolas',
+      web:{ normal:JBM+"/JetBrainsMono-Regular.ttf", bold:JBM+"/JetBrainsMono-Bold.ttf",
+            italics:JBM+"/JetBrainsMono-Italic.ttf", bolditalics:JBM+"/JetBrainsMono-BoldItalic.ttf" } },
+    { id:"firacode", name:"Fira Code（連字）", local:'"Fira Code","Fira Mono",Consolas',
+      web:{ normal:FIRA+"/FiraCode-Regular.ttf", bold:FIRA+"/FiraCode-Bold.ttf" } },   // Fira Code 本身沒有斜體
+    { id:"plexmono", name:"IBM Plex Mono", local:'"IBM Plex Mono",Menlo,Consolas',
+      web:{ normal:GF+"/ofl/ibmplexmono/IBMPlexMono-Regular.ttf", bold:GF+"/ofl/ibmplexmono/IBMPlexMono-Bold.ttf",
+            italics:GF+"/ofl/ibmplexmono/IBMPlexMono-Italic.ttf", bolditalics:GF+"/ofl/ibmplexmono/IBMPlexMono-BoldItalic.ttf" } },
+    { id:"cousine", name:"Cousine（Courier 風）", local:'Cousine,"Courier New",Courier',
+      web:{ normal:GF+"/ofl/cousine/Cousine-Regular.ttf", bold:GF+"/ofl/cousine/Cousine-Bold.ttf",
+            italics:GF+"/ofl/cousine/Cousine-Italic.ttf", bolditalics:GF+"/ofl/cousine/Cousine-BoldItalic.ttf" } },
+    { id:"spacemono", name:"Space Mono", local:'"Space Mono",Consolas',
+      web:{ normal:GF+"/ofl/spacemono/SpaceMono-Regular.ttf", bold:GF+"/ofl/spacemono/SpaceMono-Bold.ttf",
+            italics:GF+"/ofl/spacemono/SpaceMono-Italic.ttf", bolditalics:GF+"/ofl/spacemono/SpaceMono-BoldItalic.ttf" } }
+  ]
+};
+const pickFont = (kind, id) => FONTS[kind].find(f => f.id === id) || FONTS[kind][0];
+
+/* 填入下拉選單（三個選單與 PDF 共用同一份清單，永遠不會有「選了卻沒效果」的選項） */
+["cn", "en", "mono"].forEach(kind => {
+  const sel = document.getElementById(kind + "Font");
+  FONTS[kind].forEach(f => {
+    const o = document.createElement("option");
+    o.value = f.id; o.textContent = f.name + (f.mb ? ` ${f.mb}MB` : "");
+    sel.appendChild(o);
+  });
+});
+
+/* CSS @font-face：同一批網路字型檔也給預覽／列印用，確保三種輸出長得一樣 */
+const faceDone = new Set();
+function injectFace(f) {
+  if (!f.web || faceDone.has(f.id)) return;
+  faceDone.add(f.id);
+  const fmt = (u) => u.toLowerCase().endsWith(".otf") ? "opentype" : "truetype";
+  const styles = [["normal", 400, "normal"], ["bold", 700, "normal"], ["italics", 400, "italic"], ["bolditalics", 700, "italic"]];
+  const css = styles.filter(s => f.web[s[0]]).map(([k, w, st]) =>
+    `@font-face{font-family:"MDW-${f.id}";src:url("${f.web[k]}") format("${fmt(f.web[k])}");font-weight:${w};font-style:${st};font-display:swap}`
+  ).join("\n");
+  const el = document.createElement("style");
+  el.textContent = css; document.head.appendChild(el);
+}
+
+/* =======================================================================
    4. UI 綁定與渲染
    ======================================================================= */
 const $ = (id) => document.getElementById(id);
@@ -641,10 +743,21 @@ const editor = $("editor"), content = $("content"), root = document.documentElem
 function cssStr(s) { return '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"'; }
 
 function applyStyle() {
-  const cn = $("cnFont").value, en = $("enFont").value, mono = $("monoFont").value;
+  const cn = pickFont("cn", $("cnFont").value);
+  const en = pickFont("en", $("enFont").value);
+  const mono = pickFont("mono", $("monoFont").value);
   const emoji = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji"';
-  root.style.setProperty("--bodyFont", `${en},${cn},${emoji}`);
-  root.style.setProperty("--monoFont", `${mono},${emoji}`);
+  // 英文／等寬字型檔小（<1 MB），一律用網路字型；中文檔大，預設先用本機同類字型，
+  // 勾「中文網頁字型」才下載，讓預覽與下載 PDF 完全一致。
+  injectFace(en); injectFace(mono);
+  const enStack = (en.web ? `"MDW-${en.id}",` : "") + en.local;
+  let cnStack = cn.local;
+  if ($("webFont").checked) { injectFace(cn); cnStack = `"MDW-${cn.id}",` + cnStack; }
+  const monoStack = `"MDW-${mono.id}",` + mono.local;
+  // 各段字型清單本身不含 sans-serif/serif/monospace 等通用字族，通用字族只放在最後，
+  // 否則後面的 emoji 字型永遠輪不到（瀏覽器碰到通用字族就停止往後找）
+  root.style.setProperty("--bodyFont", `${enStack},${cnStack},${emoji},${cn.gen}`);
+  root.style.setProperty("--monoFont", `${monoStack},${cnStack},${emoji},monospace`);
   root.style.setProperty("--fs", $("fontSize").value);
 
   const theme = THEMES[$("theme").value];
@@ -654,25 +767,23 @@ function applyStyle() {
 
   root.style.setProperty("--pageSize", $("pageSize").value);
 
+  // 頁邊距用正常值；滿版底色靠 html 根元素背景傳播到整張紙（含頁緣）達成，兩者可並存
+  root.style.setProperty("--pageMargin", "18mm");
+  root.style.setProperty("--printPad", "0");
+
   // 頁首 / 頁尾 / 頁碼
   if ($("hfEnable").checked) {
-    // 頁碼與日期需放在頁緣 → 使用 @page 邊距（此模式頁緣會留白）
     root.style.setProperty("--hfSize", "9pt");
     root.style.setProperty("--pnSize", "9pt");
     root.style.setProperty("--hdrL", cssStr($("hfTitle").value || ""));
     root.style.setProperty("--hdrR", cssStr(new Date().toLocaleDateString("zh-TW")));
     root.style.setProperty("--pnText", '"第 " counter(page) " 頁，共 " counter(pages) " 頁"');
-    root.style.setProperty("--pageMargin", "18mm");
-    root.style.setProperty("--printPad", "0");
   } else {
-    // 滿版模式：@page 邊距為 0，內距改由紙張本身負擔 → 背景色鋪滿到邊緣，無白邊
     root.style.setProperty("--hfSize", "0");
     root.style.setProperty("--pnSize", "0");
     root.style.setProperty("--hdrL", '""');
     root.style.setProperty("--hdrR", '""');
     root.style.setProperty("--pnText", '""');
-    root.style.setProperty("--pageMargin", "0");
-    root.style.setProperty("--printPad", "16mm");
   }
 }
 
@@ -718,7 +829,7 @@ function ensureMath() {   // 下載前確保數學式已轉成 SVG（若含數�
   });
 }
 
-["cnFont","enFont","monoFont","theme","fontSize","pageSize","softBreak","hfEnable"]
+["cnFont","enFont","monoFont","webFont","theme","fontSize","pageSize","softBreak","hfEnable"]
   .forEach(id => $(id).addEventListener("change", update));
 $("hfTitle").addEventListener("input", applyStyle);
 editor.addEventListener("input", render);
@@ -767,12 +878,9 @@ $("exportBtn").addEventListener("click", () => window.print());
       把已渲染好的 #content DOM 轉成 pdfmake 文件定義。
    ======================================================================= */
 const CDN_PDFMAKE = "https://cdn.jsdelivr.net/npm/pdfmake@0.2.10/build/pdfmake.min.js";
-// 中文字型（若此路徑失效，改成任一可公開存取的 .ttf/.otf 網址即可）
-const FONT_REG  = "https://cdn.jsdelivr.net/gh/googlefonts/noto-cjk@main/Sans/SubsetOTF/TC/NotoSansTC-Regular.otf";
-const FONT_BOLD = "https://cdn.jsdelivr.net/gh/googlefonts/noto-cjk@main/Sans/SubsetOTF/TC/NotoSansTC-Bold.otf";
-// 等寬字型（程式碼用）；純拉丁、小巧
-const FONT_MONO = "https://cdn.jsdelivr.net/gh/JetBrains/JetBrainsMono@master/fonts/ttf/JetBrainsMono-Regular.ttf";
-let fontReady = false;
+const vfsCache = {};      // 字型網址 → base64；換字型不必重抓
+let fontKey = "";         // 目前已灌進 pdfMake 的字型組合
+let enActive = "CJK";     // PDF 內拉丁文字要用的字族（選「跟隨中文字體」時就是 CJK）
 const CJK_RE = /[⺀-鿿　-〿＀-￯豈-﫿]/;
 
 function loadScript(src) {
@@ -790,19 +898,33 @@ async function fetchB64(url) {
   for (let i = 0; i < bytes.length; i += CH) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
   return btoa(bin);
 }
+/* 依目前選單載入字型；缺哪個字重就退回 normal（例：楷體、圓體只有一個字重） */
+async function loadFamily(f, tag, progress) {
+  const STYLES = ["normal", "bold", "italics", "bolditalics"];
+  const urls = [...new Set(STYLES.map(s => f.web[s]).filter(Boolean))];
+  progress && progress(`下載字型 ${f.name.replace(/（.*/, "")}…`);
+  await Promise.all(urls.map(async u => {
+    if (!vfsCache[u]) vfsCache[u] = await fetchB64(u);
+    pdfMake.vfs[u] = vfsCache[u];        // 直接用網址當 vfs 檔名，天然不會撞名
+  }));
+  const def = {};
+  STYLES.forEach(s => { def[s] = f.web[s] || f.web.normal; });
+  pdfMake.fonts[tag] = def;
+}
 async function ensurePdfmake(progress) {
   if (!window.pdfMake) { progress && progress("載入程式庫…"); await loadScript(CDN_PDFMAKE); }
-  if (!fontReady) {
-    progress && progress("下載字型…");
-    const [reg, bold, mono] = await Promise.all([fetchB64(FONT_REG), fetchB64(FONT_BOLD), fetchB64(FONT_MONO)]);
-    pdfMake.vfs = pdfMake.vfs || {};
-    pdfMake.vfs["cjk-r.otf"] = reg; pdfMake.vfs["cjk-b.otf"] = bold; pdfMake.vfs["mono.ttf"] = mono;
-    pdfMake.fonts = {
-      CJK:  { normal: "cjk-r.otf", bold: "cjk-b.otf", italics: "cjk-r.otf", bolditalics: "cjk-b.otf" },
-      Mono: { normal: "mono.ttf", bold: "mono.ttf", italics: "mono.ttf", bolditalics: "mono.ttf" }
-    };
-    fontReady = true;
-  }
+  const cn = pickFont("cn", $("cnFont").value);
+  const en = pickFont("en", $("enFont").value);
+  const mono = pickFont("mono", $("monoFont").value);
+  const key = [cn.id, en.id, mono.id].join("|");
+  enActive = en.web ? "EN" : "CJK";
+  if (key === fontKey) return;
+  pdfMake.vfs = pdfMake.vfs || {};
+  pdfMake.fonts = {};
+  await loadFamily(cn, "CJK", progress);
+  if (en.web) await loadFamily(en, "EN", progress);
+  await loadFamily(mono, "Mono", progress);
+  fontKey = key;
 }
 
 /* ---- DOM → pdfmake ---- */
@@ -842,18 +964,30 @@ function deEmoji(t) {
   t = t.replace(/[\u{1F000}-\u{1FAFF}\u{1F300}-\u{1F5FF}\u{1F900}-\u{1FAFF}\u{1F3FB}-\u{1F3FF}]/gu, ""); // 其餘 emoji
   return t;
 }
+/* 一段文字可能中英夾雜；切成中／英兩種區段分別套字型，
+   英文選單的字型才會真的用在下載的 PDF 上（中文字型沒有的字重／字形也不會被硬套） */
+function splitCJK(text) {
+  const out = []; let cur = "", curCJK = null;
+  for (const ch of text) {
+    const isCJK = CJK_RE.test(ch);
+    if (isCJK === curCJK) cur += ch;
+    else { if (cur) out.push({ t: cur, cjk: curCJK }); cur = ch; curCJK = isCJK; }
+  }
+  if (cur) out.push({ t: cur, cjk: curCJK });
+  return out;
+}
 function mkRun(text, ctx) {
   text = deEmoji(text);
   if (ctx.mono) text = text.replace(/\t/g, "    ");   // Tab → 空白，避免縮排消失
-  const run = Object.assign({ text: text }, ctx);
-  if (run.mono) { run.font = CJK_RE.test(text) ? "CJK" : "Mono"; delete run.mono; }
-  return run;
+  const latin = ctx.mono ? "Mono" : enActive;
+  const c = Object.assign({}, ctx); delete c.mono;
+  return splitCJK(text).map(s => Object.assign({ text: s.t, font: s.cjk ? "CJK" : latin }, c));
 }
 function nodeRuns(node, ctx) {
-  if (node.nodeType === 3) return node.data ? [mkRun(node.data, ctx)] : [];
+  if (node.nodeType === 3) return node.data ? mkRun(node.data, ctx) : [];
   if (node.nodeType !== 1) return [];
   const tag = node.tagName;
-  if (tag === "BR") return [mkRun("\n", ctx)];
+  if (tag === "BR") return mkRun("\n", ctx);
   if (tag === "IMG") return [];
   if ((tag || "").toLowerCase() === "svg") return [];
   if (node.classList && node.classList.contains("math")) {   // 非段落情境（標題/清單/表格）退回顯示原始 TeX
@@ -976,7 +1110,7 @@ $("exportBtn2").addEventListener("click", async () => {
     pdfMake.createPdf(buildDoc()).download("markdown.pdf");
   } catch (e) {
     alert("產生可選取 PDF 失敗：\n" + e.message +
-      "\n\n多半是字型 CDN 無法連線。你可改按「列印 PDF」，或把程式碼中的 FONT_REG／FONT_BOLD 換成可用的字型網址。");
+      "\n\n多半是字型 CDN 無法連線。你可改按「列印 PDF」，或把程式碼中 FONTS 表裡的字型網址換成可用的 .ttf/.otf 位址。");
   } finally {
     btn.disabled = false; btn.textContent = orig;
   }
@@ -997,7 +1131,7 @@ const SAMPLE = `# Markdown → PDF 轉換工具
 
 ## 二、清單
 
-- 中文字體、英文字體、等寬字體皆可分別選擇
+- 中文／英文／等寬字體皆可分別選擇，兩種輸出方式的字型清單完全一致
 - 內建多種顏色主題（含暗色，且會忠實輸出到 PDF）
 - 可切換「軟換行」模式
   - 開啟後，單一換行也會斷行
@@ -1056,7 +1190,7 @@ $$\\frac{\\partial u}{\\partial t} = \\alpha \\nabla^2 u$$
 兩種輸出方式：
 
 - **列印另存 PDF**：叫出瀏覽器列印，目的地選「另存為 PDF」。中文用系統字、檔案最小。暗色主題請開啟 **背景圖形 / Background graphics** 底色才會印出。
-- **下載 PDF**（綠色鈕）：一鍵直接下載，**滿版底色＋頁碼＋文字可選取，且無白邊**；程式碼為等寬字體。首次使用會連網下載字型（約數 MB，之後由瀏覽器快取）。
+- **下載 PDF**（綠色鈕）：一鍵直接下載，**滿版底色＋頁碼＋文字可選取，且無白邊**；程式碼為等寬字體。首次使用會連網下載「目前選到的」字型（中文字型約 5～16 MB，之後由瀏覽器快取；換字型才會再抓）。
 `;
 
 $("sampleBtn").addEventListener("click", () => { editor.value = SAMPLE; render(); });
